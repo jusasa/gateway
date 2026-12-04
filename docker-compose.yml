@@ -32,7 +32,7 @@ services:
     environment:
       MQTT_BROKER: mosquitto
       MQTT_HOST: mosquitto
-      MQTT_PORT: 1833
+      MQTT_PORT: 1883
       MQTT_USER: ${MQTT_USER:?.env에 MQTT_USER가 없습니다}
       MQTT_PASS: ${MQTT_PASS:?.env에 MQTT_PASS가 없습니다}
       FAN_SPEED: ${FAN_SPEED:-2}

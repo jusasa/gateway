@@ -88,9 +88,6 @@ def extract_features(raw_samples, fs=1000.0):
         # 고조파 대역 에너지 합 (40Hz ~ 200Hz - 5x BPF 포함 대역)
         band_harm = float(np.sum(fft_vals[(freqs >= 40.0) & (freqs <= 200.0)]))
 
-        # 고조파 대역 에너지 합 (40Hz ~ 200Hz - 5x BPF 포함 대역)
-        band_harm = float(np.sum(fft_vals[(freqs >= 40.0) & (freqs <= 200.0)]))
-
     # 파생 상대 지표 (r1x, rh) 및 속도 RMS
     r1x = round(band_1x / rms_val, 3) if rms_val > 0 else 0.0
     rh = round(band_harm / rms_val, 3) if rms_val > 0 else 0.0
@@ -114,6 +111,16 @@ def extract_features(raw_samples, fs=1000.0):
         "f_bp_meas": round(f_bp_meas, 2),
         "band_bp": round(band_bp, 4)
     }
+
+AUX_SENSOR_CASTERS = (
+    ("fs", int),
+    ("rpm", lambda v: round(float(v), 1)),
+    ("temp_c", lambda v: round(float(v), 2)),
+    ("psd_cm", lambda v: round(float(v), 1)),
+    ("sound_mv", int),
+    ("tilt", int),
+    ("damper_deg", int),
+)
 
 def on_connect(client, userdata, flags, rc):
     print(f"[GATEWAY-EXTRACTOR] 브로커 연결 성공 (rc={rc})", flush=True)
@@ -146,22 +153,28 @@ def on_message(client, userdata, msg):
             return
         data = json.loads(payload_str)
         raw_samples = data.get("vib_raw", [])
-        fs_meas = data.get("fs_meas", 1000.0)
+        fs_meas = float(data.get("fs_meas") or data.get("fs") or 1000.0)
+        if fs_meas <= 0:
+            fs_meas = 1000.0
         seq = data.get("seq", 0)
-        ts = int(data.get("ts", time.time() * 1000))
+        raw_ts = int(data.get("ts") or 0)
+        ts = raw_ts if raw_ts >= 1_700_000_000_000 else int(time.time() * 1000)
 
         feats = extract_features(raw_samples, fs=fs_meas)
         if not feats:
             return
 
-        # 3. 엣지 AI 파이로 중계할 정제 텔레메트리 패키징
+        # 3. 엣지 AI 파이로 중계할 정제 텔레메트리 패키징 (원시 파형 제외, 보조 센서 키 중계)
         features_payload = {
             "seq": int(seq),
             "ts": ts,
-            "fs_meas": round(float(fs_meas), 1),
+            "fs_meas": round(fs_meas, 1),
             "fan_speed": FAN_SPEED,
             **feats
         }
+        for key, caster in AUX_SENSOR_CASTERS:
+            if key in data and data[key] is not None:
+                features_payload[key] = caster(data[key])
 
         # 4. RPi #2 (Edge AI) 전용 토픽 발행 (95.8% 이상 대역폭 압축)
         out_topic = f"factory/{device_name}/features"
