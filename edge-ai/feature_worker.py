@@ -112,14 +112,11 @@ def extract_features(raw_samples, fs=1000.0):
         "band_bp": round(band_bp, 4)
     }
 
+# 활성 보조 센서 키 (MPU9250 + TCRT5000 + 마이크)
 AUX_SENSOR_CASTERS = (
     ("fs", int),
     ("rpm", lambda v: round(float(v), 1)),
-    ("temp_c", lambda v: round(float(v), 2)),
-    ("psd_cm", lambda v: round(float(v), 1)),
     ("sound_mv", int),
-    ("tilt", int),
-    ("damper_deg", int),
 )
 
 def on_connect(client, userdata, flags, rc):
@@ -183,6 +180,7 @@ def on_message(client, userdata, msg):
         print(
             f"[EXTRACT] seq={seq} | s{FAN_SPEED} | RMS={feats['acc_rms_g']}g | "
             f"1x={feats['f_1x']}Hz ({feats['rpm_est']} RPM) | "
+            f"TCRT_RPM={features_payload.get('rpm', '-')} | SND={features_payload.get('sound_mv', '-')}mV | "
             f"BPF(5x)={feats['f_bp_meas']}Hz (계산={feats['f_bp_calc']}Hz, 진폭={feats['band_bp']}g)",
             flush=True
         )

@@ -1,9 +1,10 @@
-user <userID>
+user 202345021
 topic readwrite #
 topic readwrite raw/+/sensor
 topic readwrite sensor/+/data
 topic readwrite cmd/+/rpc/#
 topic readwrite config/+/attributes
+topic readwrite factory/+/features
 topic readwrite factory/+/diagnostics
 topic read $SYS/#
 
@@ -16,10 +17,12 @@ user edgeai
 topic read raw/+/sensor
 topic read config/+/attributes
 topic read cmd/edge-ai/#
+topic readwrite factory/+/features
 topic write factory/+/diagnostics
 topic write cmd/+/rpc/#
 
 user gateway
+topic read factory/+/features
 topic read factory/+/diagnostics
 topic read sensor/+/data
 topic write config/+/attributes

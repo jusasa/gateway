@@ -6,25 +6,26 @@ import numpy as np
 import paho.mqtt.client as mqtt
 
 FS = 1000
-N = 256
-F_ROT = 30
-F_LINE = 60
+N = 2048
+F_ROT = 25  # 1500 RPM (5엽 기준 BPF = 125 Hz)
 
 def make_window(mode, rng):
     t = np.arange(N) / FS
-    amp, imp, cur_rms = 0.55, 0.0, 2.2
+    amp, imp, sound_base = 0.08, 0.0, 180
     if mode == "warning":
-        amp, imp, cur_rms = 0.62, 0.45, 2.3
+        amp, imp, sound_base = 0.20, 0.25, 650
     elif mode == "fault":
-        amp, imp, cur_rms = 0.75, 1.6, 2.6
+        amp, imp, sound_base = 0.42, 0.85, 1150
 
-    vib = amp * np.sin(2 * np.pi * F_ROT * t) + 0.05 * rng.randn(N)
+    vib = amp * np.sin(2 * np.pi * F_ROT * t) + 0.02 * rng.randn(N)
     if imp > 0:
-        period = int(FS / 87)
+        period = int(FS / 125)
         for k in range(rng.randint(0, period), N, period):
             vib[k:k + 3] += imp * np.array([1.0, -0.6, 0.3])[:len(vib[k:k + 3])]
-    cur = cur_rms * np.sqrt(2) * np.sin(2 * np.pi * F_LINE * t) + 0.03 * rng.randn(N)
-    return vib, cur
+
+    rpm = round(float(F_ROT * 60.0 + rng.normal(0.0, 8.0)), 1)
+    sound_mv = max(0, int(sound_base + rng.normal(0.0, 35.0)))
+    return vib, rpm, sound_mv
 
 def main():
     p = argparse.ArgumentParser()
@@ -42,14 +43,18 @@ def main():
     rng = np.random.RandomState()
     topic = f"raw/{a.machine}/sensor"
     for i in range(a.count):
-        vib, cur = make_window(a.mode, rng)
+        vib, rpm, sound_mv = make_window(a.mode, rng)
         payload = {
+            "seq": i + 1,
             "fs": FS,
+            "fs_meas": float(FS),
+            "ts": int(time.time() * 1000),
+            "rpm": rpm,
+            "sound_mv": sound_mv,
             "vib_raw": [round(float(v), 4) for v in vib],
-            "cur_raw": [round(float(c), 4) for c in cur]
         }
         client.publish(topic, json.dumps(payload), qos=1).wait_for_publish()
-        print(f"[SIM] {i + 1}/{a.count} {a.mode} -> {topic}")
+        print(f"[SIM] {i + 1}/{a.count} {a.mode} (RPM={rpm}, SND={sound_mv}mV) -> {topic}")
         time.sleep(a.interval)
 
     client.loop_stop()

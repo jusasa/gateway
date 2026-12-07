@@ -21,6 +21,7 @@ CSV_FILE = args.output
 FIELDS = [
     "timestamp", "seq", "label", "fan_speed",
     "acc_rms_g", "crest_factor", "kurtosis", "rpm_est",
+    "rpm", "sound_mv",
     "band_1x", "band_harm", "r1x", "rh", "vel_rms_mms",
     "f_1x", "f_bp_calc", "f_bp_meas", "band_bp",
     "anomaly_score", "health_code", "health_status"
@@ -55,6 +56,8 @@ def on_message(client, userdata, msg):
             "crest_factor": data.get("crest_factor", 0.0),
             "kurtosis": data.get("kurtosis", 0.0),
             "rpm_est": data.get("rpm_est", 0.0),
+            "rpm": data.get("rpm", 0.0),
+            "sound_mv": data.get("sound_mv", 0),
             "band_1x": data.get("band_1x", 0.0),
             "band_harm": data.get("band_harm", 0.0),
             "r1x": data.get("r1x", 0.0),
@@ -74,6 +77,7 @@ def on_message(client, userdata, msg):
         elapsed = int(time.time() - start_time)
         print(f"[{sample_count:02d}개 수집 | {elapsed}s/{args.duration}s] "
               f"RMS={row['acc_rms_g']:.4f}g, 1x={row['f_1x']}Hz, "
+              f"RPM(TCRT)={row['rpm']}, SND={row['sound_mv']}mV, "
               f"BPF={row['f_bp_meas']}Hz, Status={row['health_status']}")
     except Exception as e:
         print(f"[!] 데이터 처리 오류: {e}")

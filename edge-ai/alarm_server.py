@@ -19,12 +19,21 @@ try:
 except (ImportError, RuntimeError):
     HAS_GPIO = False
 
-# gRPC 라이브러리
+# gRPC 라이브러리 및 컴파일된 proto 스텁 확인
 try:
     import grpc
     HAS_GRPC = True
 except ImportError:
     HAS_GRPC = False
+
+try:
+    import alarm_pb2
+    import alarm_pb2_grpc
+    HAS_ALARM_PB2 = True
+except ImportError:
+    alarm_pb2 = None
+    alarm_pb2_grpc = None
+    HAS_ALARM_PB2 = False
 
 BUZZER_PIN    = int(os.getenv("BUZZER_PIN", 18))       # PWM 지원 GPIO 18번
 GRPC_PORT     = int(os.getenv("GRPC_PORT", 50051))     # gRPC 서비스 포트
@@ -118,6 +127,21 @@ def publish_esp32_alarm(device_id, state, freq, code, hint):
 # gRPC Servicer 구현
 # ==========================================
 class AlarmActuatorServicer:
+    @staticmethod
+    def _build_response(success, message, timestamp, context=None):
+        resp = {
+            "success": success,
+            "message": message,
+            "timestamp": timestamp,
+        }
+        if context is not None and HAS_GRPC:
+            try:
+                import alarm_pb2 as _alarm_pb2
+                return _alarm_pb2.AlarmResponse(**resp)
+            except ImportError:
+                pass
+        return resp
+
     def TriggerAlarm(self, request, context=None):
         """Tier 3 엣지 AI 노드로부터 알람 발령 수신"""
         dev_id = getattr(request, 'device_id', 'machine01')
@@ -136,11 +160,12 @@ class AlarmActuatorServicer:
         # ESP32 MQTT 브릿지 발행
         publish_esp32_alarm(dev_id, "ON", freq, code, hint)
 
-        return {
-            "success": True,
-            "message": f"피에조 경보 활성화 완료 (Code {code})",
-            "timestamp": int(time.time() * 1000)
-        }
+        return self._build_response(
+            True,
+            f"피에조 경보 활성화 완료 (Code {code})",
+            int(time.time() * 1000),
+            context=context,
+        )
 
     def SilenceAlarm(self, request, context=None):
         """정상 복귀 시 무음화 RPC 수신"""
@@ -164,11 +189,12 @@ class AlarmActuatorServicer:
         # ESP32 MQTT 브릿지 발행
         publish_esp32_alarm(dev_id, "OFF", 0, 0, reason)
 
-        return {
-            "success": True,
-            "message": "피에조 경보 해제 완료 (정상 복귀)",
-            "timestamp": int(time.time() * 1000)
-        }
+        return self._build_response(
+            True,
+            "피에조 경보 해제 완료 (정상 복귀)",
+            int(time.time() * 1000),
+            context=context,
+        )
 
 def serve():
     init_gpio()
@@ -183,15 +209,17 @@ def serve():
     print(f"[*] 로컬 초저지연(<10ms) FDD/PHM 비상 경보 대기 중...")
     print(f"==================================================", flush=True)
 
+    grpc_pb2_module = None
     if HAS_GRPC:
-        server = grpc.server(futures.ThreadPoolExecutor(max_workers=5))
-        # proto 컴파일이 된 경우와 미컴파일 환경 호환
         try:
-            import alarm_pb2_grpc
-            alarm_pb2_grpc.add_AlarmActuatorServicer_to_server(AlarmActuatorServicer(), server)
-        except ImportError:
-            # Generic Handler fallback
-            pass
+            import alarm_pb2_grpc as _alarm_pb2_grpc
+            grpc_pb2_module = _alarm_pb2_grpc
+        except ImportError as e:
+            print(f"[!] alarm_pb2_grpc 임포트 실패 ({e}) -> TCP JSON fallback으로 전환", flush=True)
+
+    if HAS_GRPC and grpc_pb2_module is not None:
+        server = grpc.server(futures.ThreadPoolExecutor(max_workers=5))
+        grpc_pb2_module.add_AlarmActuatorServicer_to_server(AlarmActuatorServicer(), server)
         server.add_insecure_port(f"[::]:{GRPC_PORT}")
         server.start()
         print(f"[+] gRPC 네이티브 서버 포트 {GRPC_PORT} 오픈 완료", flush=True)
@@ -200,7 +228,7 @@ def serve():
         except KeyboardInterrupt:
             server.stop(0)
     else:
-        # grpcio 미설치 시 경량 소켓/HTTP fallback 데몬 유지
+        # grpcio 또는 alarm_pb2_grpc 미사용 시 경량 소켓/TCP JSON fallback 데몬 유지
         import socket
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
