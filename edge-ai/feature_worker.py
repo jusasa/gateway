@@ -40,8 +40,8 @@ def extract_features(raw_samples, fs=1000.0):
     fft_vals = np.abs(np.fft.rfft(x_ac * win)) * (4.0 / N)
     freqs = np.fft.rfftfreq(N, d=1.0 / fs)
 
-    # 14Hz ~ 35Hz (840 ~ 2100 RPM) 회전 1x 대역 타깃팅 (바닥 진동 12.7Hz 간섭 배제)
-    valid_idx = np.where((freqs >= 14.0) & (freqs <= 35.0))[0]
+    # 10Hz ~ 35Hz (600 ~ 2100 RPM) 회전 1x 대역 타깃팅 (실측 저속 ~762-938 RPM 포함)
+    valid_idx = np.where((freqs >= 10.0) & (freqs <= 35.0))[0]
 
     VIB_RUNNING_THRESHOLD_G = 0.050
     PEAK_AMPLITUDE_MIN_G   = 0.008
@@ -91,7 +91,7 @@ def extract_features(raw_samples, fs=1000.0):
     # 파생 상대 지표 (r1x, rh) 및 속도 RMS
     r1x = round(band_1x / rms_val, 3) if rms_val > 0 else 0.0
     rh = round(band_harm / rms_val, 3) if rms_val > 0 else 0.0
-    vel_rms = round(rms_val * 9806.65 / (2 * np.pi * max(15.0, rpm_est / 60.0)) / 1000.0, 3) if rpm_est > 0 else 0.0
+    vel_rms = round(rms_val * 9806.65 / (2 * np.pi * max(10.0, rpm_est / 60.0)) / 1000.0, 3) if rpm_est > 0 else 0.0
 
     return {
         # ML 8대 특징량 (model.joblib 호환 유지)
