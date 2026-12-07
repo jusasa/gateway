@@ -145,8 +145,10 @@ def on_message(client, userdata, msg):
 
         # 2. ESP32 원시 파형 수신 및 특징 추출
         device_name = parts[1]
+        if device_name == "healthcheck":
+            return
         payload_str = msg.payload.decode('utf-8').strip()
-        if not payload_str:
+        if not payload_str or not payload_str.startswith('{'):
             return
         data = json.loads(payload_str)
         raw_samples = data.get("vib_raw", [])
